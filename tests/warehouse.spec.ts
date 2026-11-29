@@ -216,12 +216,70 @@ test('cross-session load and unload update within five seconds', async ({ browse
   await contextTwo.close()
 })
 
-test('mobile warehouse layout has no horizontal overflow', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await loginPage(page, 'technician')
-  await expect(page.locator('.location')).toHaveCount(25)
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
-  expect(overflow).toBeFalsy()
+test('all pages fit mobile and tablet viewports without page overflow', async ({ page }) => {
+  const checkNoHorizontalOverflow = async () => {
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    )
+    expect(overflow).toBeFalsy()
+  }
+
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto('/login')
+  await checkNoHorizontalOverflow()
+  await loginPage(page, 'admin')
+
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 })
+
+    await page.goto('/warehouse')
+    await expect(page.getByRole('heading', { name: 'Warehouse Map' })).toBeVisible()
+    await page.locator('.location.free').first().click()
+    await page.getByRole('button', { name: 'Load pallet' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await checkNoHorizontalOverflow()
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+
+    const occupied = page.locator('.location.occupied')
+    if (await occupied.count()) {
+      await occupied.first().click()
+      await page.getByRole('button', { name: 'Unload pallet' }).click()
+      await expect(page.getByRole('alertdialog')).toBeVisible()
+      await checkNoHorizontalOverflow()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+    }
+
+    await page.goto('/dashboard')
+    await expect(page.getByRole('heading', { name: 'Warehouse Dashboard' })).toBeVisible()
+    await checkNoHorizontalOverflow()
+
+    await page.goto('/shuttle')
+    await expect(page.getByRole('heading', { name: 'Shuttle Status' })).toBeVisible()
+    await checkNoHorizontalOverflow()
+
+    await page.goto('/users')
+    await expect(page.getByRole('heading', { name: 'User Management' })).toBeVisible()
+    await page.getByRole('button', { name: 'Create user' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await checkNoHorizontalOverflow()
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  }
+})
+
+test('mobile login card is vertically centered', async ({ page }) => {
+  for (const viewport of [
+    { width: 320, height: 780 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.goto('/login')
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+
+    const card = await page.locator('.login-card').boundingBox()
+    if (!card) throw new Error('Login card should be visible in the viewport')
+    const center = card.y + card.height / 2
+    expect(Math.abs(center - viewport.height / 2)).toBeLessThan(3)
+  }
 })
 
 test('admin creates a user who can then log in with the submitted password', async ({ page }) => {

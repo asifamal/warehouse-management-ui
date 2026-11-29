@@ -1,4 +1,11 @@
 import axios from 'axios'
+import { recordForegroundApiActivity } from './idleSession'
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    idleActivity?: boolean
+  }
+}
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
@@ -12,6 +19,7 @@ export const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
+  if (config.idleActivity !== false) recordForegroundApiActivity()
   const access = localStorage.getItem('access_token')
   if (access) config.headers.Authorization = `Bearer ${access}`
   return config

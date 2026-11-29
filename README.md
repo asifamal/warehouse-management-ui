@@ -91,6 +91,8 @@ request and response schemas.
 
 The map is loaded on entry and refreshed every four seconds while its page is
 visible. Successful load/unload operations trigger an immediate refresh.
+The browser signs the user out after five minutes without a foreground API
+request. Automatic warehouse-map polling does not reset this inactivity timer.
 
 ## Application pages and role behavior
 

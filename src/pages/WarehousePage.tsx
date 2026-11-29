@@ -9,13 +9,17 @@ export function WarehousePage() {
   const [map, setMap] = useState<WarehouseMap | null>(null)
   const [selected, setSelected] = useState<Location | null>(null)
   const [loadOpen, setLoadOpen] = useState(false)
+  const [unloadTarget, setUnloadTarget] = useState<{ code: string; palletNumber: string } | null>(null)
+  const [unloading, setUnloading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (background = false) => {
     try {
-      const response = await api.get<WarehouseMap>('/api/warehouse/map/')
+      const response = await api.get<WarehouseMap>('/api/warehouse/map/', {
+        idleActivity: !background,
+      })
       setMap(response.data)
       setError('')
       setSelected((current) => current
@@ -29,24 +33,34 @@ export function WarehousePage() {
   }, [])
 
   useEffect(() => {
-    void Promise.resolve().then(refresh)
+    void Promise.resolve().then(() => refresh())
     if (document.hidden) return
     const timer = window.setInterval(() => {
-      if (!document.hidden) refresh()
+      if (!document.hidden) refresh(true)
     }, 4000)
     return () => window.clearInterval(timer)
   }, [refresh])
 
   const unload = async () => {
-    if (!selected?.pallet) return
-    if (!window.confirm(`Unload pallet ${selected.pallet.pallet_number} from ${selected.code}?`)) return
+    if (!unloadTarget || unloading) return
+    setUnloading(true)
+    setError('')
     try {
-      await api.post('/api/warehouse/pallets/unload/', { pallet_number: selected.pallet.pallet_number })
-      setNotice(`Pallet unloaded from ${selected.code}.`)
+      await api.post('/api/warehouse/pallets/unload/', { pallet_number: unloadTarget.palletNumber })
+      setNotice(`Pallet unloaded from ${unloadTarget.code}.`)
+      setUnloadTarget(null)
       await refresh()
     } catch (caught) {
       setError(getApiError(caught))
+      setUnloadTarget(null)
+    } finally {
+      setUnloading(false)
     }
+  }
+
+  const confirmUnload = () => {
+    if (!selected?.pallet) return
+    setUnloadTarget({ code: selected.code, palletNumber: selected.pallet.pallet_number })
   }
 
   const gridLocations = map?.locations ?? []
@@ -99,13 +113,40 @@ export function WarehousePage() {
                   </dl>
                 ) : <p className="muted">{selected.status === 'transfer_point' ? 'Pallets enter and leave through A1.' : 'This storage location is available.'}</p>}
                 {hasRole('admin', 'technician') && selected.status === 'free' && <button className="button primary full" onClick={() => setLoadOpen(true)}>Load pallet</button>}
-                {hasRole('admin', 'technician') && selected.status === 'occupied' && <button className="button danger full" onClick={unload}>Unload pallet</button>}
+                {hasRole('admin', 'technician') && selected.status === 'occupied' && selected.pallet && <button className="button danger full" onClick={confirmUnload}>Unload pallet</button>}
               </>
             )}
           </aside>
         </div>
       )}
       {loadOpen && selected && <LoadDialog location={selected.code} onClose={() => setLoadOpen(false)} onSuccess={async (message) => { setLoadOpen(false); setNotice(message); await refresh() }} />}
+      {unloadTarget && (
+        <div className="modal-backdrop" role="presentation">
+          <section
+            className="modal confirm-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="unload-title"
+            aria-describedby="unload-description"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !unloading) setUnloadTarget(null)
+            }}
+          >
+            <div className="confirm-icon" aria-hidden="true">!</div>
+            <p className="eyebrow">Please confirm</p>
+            <h2 id="unload-title">Unload this pallet?</h2>
+            <p id="unload-description" className="confirm-description">
+              Pallet <strong>{unloadTarget.palletNumber}</strong> will be removed from location <strong>{unloadTarget.code}</strong>.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="button ghost" onClick={() => setUnloadTarget(null)} disabled={unloading} autoFocus>Cancel</button>
+              <button type="button" className="button danger" onClick={unload} disabled={unloading}>
+                {unloading ? 'Unloading...' : 'Confirm unload'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

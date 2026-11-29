@@ -194,6 +194,11 @@ tokens are handled by the Axios interceptor, which calls the refresh endpoint;
 if that request fails, local browser tokens are removed and the user is sent to
 login.
 
+The UI also clears its local login after five minutes without a foreground API
+request. Automatic warehouse-map polling is excluded from this timer, and
+activity is shared across tabs. This client-side idle limit does not change the
+API's access- or refresh-token lifetimes.
+
 | Capability | Admin | Auditor | Technician |
 |---|---:|---:|---:|
 | Warehouse map and pallet details | Read | Read | Read |

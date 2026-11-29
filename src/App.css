@@ -38,9 +38,13 @@
 .button:disabled { opacity: .6; cursor: wait; }
 .icon-button { border: 0; background: transparent; font-size: 26px; color: var(--muted); }
 
-.alert { border-radius: 8px; padding: 12px 14px; margin: 12px 0; font-size: 14px; }
-.alert.error { background: var(--red-bg); color: #912018; border: 1px solid #fecdca; }
-.alert.success { background: var(--green-bg); color: #05603a; border: 1px solid #abefc6; }
+.alert { position: relative; border-radius: 12px; padding: 14px 16px 14px 48px; margin: 14px 0; font-size: 14px; line-height: 1.5; box-shadow: 0 4px 12px rgba(16,24,40,.05); animation: alert-enter .2s ease-out; }
+.alert::before { position: absolute; left: 16px; top: 50%; width: 22px; height: 22px; display: grid; place-items: center; transform: translateY(-50%); border-radius: 50%; font-weight: 800; }
+.alert.error { background: linear-gradient(110deg, #fff8f7, #fef3f2); color: #912018; border: 1px solid #fecdca; border-left: 4px solid var(--red); }
+.alert.error::before { content: "!"; color: white; background: var(--red); }
+.alert.success { background: linear-gradient(110deg, #f6fef9, #ecfdf3); color: #05603a; border: 1px solid #abefc6; border-left: 4px solid var(--green); }
+.alert.success::before { content: "✓"; color: white; background: var(--green); font-size: 13px; }
+@keyframes alert-enter { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 .loading { padding: 48px; text-align: center; color: var(--muted); }
 .muted { color: var(--muted); }
 
@@ -76,6 +80,15 @@
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(16,24,40,.48); display: grid; place-items: center; padding: 20px; }
 .modal { width: min(480px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; background: white; border-radius: 12px; padding: 20px; box-shadow: 0 20px 40px rgba(16,24,40,.18); }
+.confirm-modal { width: min(440px, 100%); padding: 28px; text-align: center; border-radius: 18px; box-shadow: 0 24px 64px rgba(16,24,40,.24); animation: alert-enter .18s ease-out; }
+.confirm-icon { width: 48px; height: 48px; margin: 0 auto 16px; display: grid; place-items: center; border-radius: 15px; background: var(--red-bg); color: var(--red); font-size: 25px; font-weight: 800; }
+.confirm-modal h2 { margin: 6px 0 8px; color: var(--navy); font-size: 22px; }
+.confirm-description { margin: 0; color: var(--muted); line-height: 1.6; }
+.confirm-description strong { color: #344054; overflow-wrap: anywhere; }
+.confirm-modal .modal-actions { justify-content: center; margin-top: 24px; }
+.confirm-modal .button { min-width: 132px; }
+.confirm-modal .button.danger { background: var(--red); color: white; border-color: var(--red); }
+.confirm-modal .button.danger:hover:not(:disabled) { background: #b42318; border-color: #b42318; }
 .modal-header { display: flex; justify-content: space-between; align-items: flex-start; }.modal-header h2 { margin: 0 0 16px; }.modal form, .login-card form { display: grid; gap: 14px; }.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 label { display: grid; gap: 6px; color: #344054; font-size: 13px; font-weight: 700; }input, select { width: 100%; border: 1px solid #d0d5dd; border-radius: 8px; padding: 10px 12px; background: white; color: var(--navy); }
 
@@ -92,4 +105,8 @@ label { display: grid; gap: 6px; color: #344054; font-size: 13px; font-weight: 7
   .warehouse-grid { grid-template-columns: repeat(5, minmax(52px, 1fr)); gap: 5px; }.location { min-height: 82px; }.location strong { font-size: 16px; }.location span { font-size: 9px; }.location small { max-width: 48px; overflow: hidden; text-overflow: ellipsis; }
   .map-panel { padding: 10px; }.map-toolbar { gap: 8px; }.stat-grid { grid-template-columns: 1fr; }.shuttle-card { grid-template-columns: 72px 1fr; padding: 20px; }.shuttle-icon { width: 64px; height: 64px; }.chart { height: 260px; }.table-actions { flex-direction: column; }
   .details-panel dl { grid-template-columns: 100px 1fr; }.login-card { padding: 24px 20px; }
+  .confirm-modal { padding: 24px 20px; }.confirm-modal .modal-actions { flex-direction: column-reverse; }.confirm-modal .button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert, .confirm-modal { animation: none; }
 }

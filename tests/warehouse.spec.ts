@@ -78,6 +78,29 @@ test('invalid login is rejected', async ({ page }) => {
   await expect(page).toHaveURL(/\/login/)
 })
 
+test('expires the login after five minutes without a foreground API call', async ({ page }) => {
+  await page.clock.install()
+  await loginPage(page, 'technician')
+
+  await page.clock.fastForward(300_001)
+
+  await expect(page).toHaveURL(/\/login/)
+})
+
+test('a foreground API call resets the five-minute idle timeout', async ({ page }) => {
+  await page.clock.install()
+  await loginPage(page, 'technician')
+  await page.clock.fastForward(250_000)
+
+  await page.getByRole('link', { name: 'Shuttle Status' }).click()
+  await expect(page.getByRole('heading', { name: 'Shuttle Status' })).toBeVisible()
+  await page.clock.fastForward(299_000)
+  await expect(page).not.toHaveURL(/\/login/)
+
+  await page.clock.fastForward(1_001)
+  await expect(page).toHaveURL(/\/login/)
+})
+
 test('protected routes and logout session behavior', async ({ page }) => {
   await page.goto('/dashboard')
   await expect(page).toHaveURL(/\/login/)
@@ -112,8 +135,12 @@ test('technician can load and unload a pallet', async ({ page, request }) => {
   await expect(page.locator('.location.occupied').filter({ hasText: 'E2' })).toBeVisible()
 
   await page.locator('.location.occupied').filter({ hasText: 'E2' }).click()
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Unload pallet' }).click()
+  await expect(page.getByRole('alertdialog')).toContainText('Unload this pallet?')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('.location.occupied').filter({ hasText: 'E2' })).toBeVisible()
+  await page.getByRole('button', { name: 'Unload pallet' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm unload' }).click()
   await expect(page.locator('.location.free').filter({ hasText: 'E2' })).toBeVisible()
 })
 
@@ -180,8 +207,9 @@ test('cross-session load and unload update within five seconds', async ({ browse
   await expect(pageTwo.locator('.location.occupied').filter({ hasText: 'D5' })).toBeVisible({ timeout: 5000 })
 
   await pageOne.locator('.location.occupied').filter({ hasText: 'D5' }).click()
-  pageOne.once('dialog', (dialog) => dialog.accept())
   await pageOne.getByRole('button', { name: 'Unload pallet' }).click()
+  await expect(pageOne.getByRole('alertdialog')).toBeVisible()
+  await pageOne.getByRole('alertdialog').getByRole('button', { name: 'Confirm unload' }).click()
   await expect(pageTwo.locator('.location.free').filter({ hasText: 'D5' })).toBeVisible({ timeout: 5000 })
 
   await contextOne.close()

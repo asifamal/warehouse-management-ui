@@ -1,75 +1,86 @@
-# React + TypeScript + Vite
+# Warehouse Management UI
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite frontend for the Warehouse Management System.
 
-Currently, two official plugins are available:
+## Requirements
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js 20 or later
+- npm
+- The Django API running locally or through an evaluation-provided URL
 
-## React Compiler
+## Installation
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+npm install
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Copy `.env.example` to `.env` and set `VITE_API_BASE_URL`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```text
+VITE_API_BASE_URL=http://127.0.0.1:8000
+HOST=127.0.0.1
+PORT=5173
 ```
+
+The application also accepts `REACT_APP_API_BASE_URL` for compatibility.
+
+## Run
+
+```powershell
+npm start
+```
+
+The default URL is `http://127.0.0.1:5173`. `HOST` and `PORT` are used by the
+Vite development server.
+
+Start the API first and seed it:
+
+```powershell
+cd ../warehouse-api
+python manage.py migrate --noinput
+python manage.py seed_demo
+python manage.py runserver 127.0.0.1:8000 --noreload
+```
+
+## Architecture
+
+- React Router provides protected role-aware routes.
+- Axios attaches JWT access tokens and refreshes expired access tokens.
+- `AuthContext` stores the current user and tokens.
+- Warehouse polling refreshes the map every four seconds while the page is active.
+- Recharts renders occupancy history from the API.
+- Playwright exercises Chromium workflows against the running API and UI.
+
+No warehouse, dashboard or shuttle values are hardcoded by the frontend.
+
+## Playwright
+
+Supply demo credentials through environment variables:
+
+```powershell
+$env:EVAL_TECHNICIAN_USERNAME="..."
+$env:EVAL_TECHNICIAN_PASSWORD="..."
+$env:EVAL_AUDITOR_USERNAME="..."
+$env:EVAL_AUDITOR_PASSWORD="..."
+$env:API_BASE_URL="http://127.0.0.1:8000"
+$env:UI_BASE_URL="http://127.0.0.1:5173"
+npm test
+```
+
+The suite does not start its own UI server. Start UI and API services separately.
+
+`PLAYWRIGHT_JSON_OUTPUT_FILE` can specify the full JSON reporter output path.
+
+## Build
+
+```powershell
+npm run build
+```
+
+## Backend documentation
+
+Backend setup and API documentation are maintained in the separate
+`warehouse-api` repository:
+
+- `warehouse-api/README.md`
+- `warehouse-api/warehouse/README.md`

@@ -1,86 +1,175 @@
-# Warehouse Management UI
+# Warehouse Management System
 
-React + TypeScript + Vite frontend for the Warehouse Management System.
+React + TypeScript UI for the Warehouse Management assessment. The UI uses a
+separate Django REST Framework API as the persistent source of truth.
+
+- Design and architecture: [DESIGN.md](./DESIGN.md)
+- AI assistance disclosure: [AI_USAGE.md](./AI_USAGE.md)
+- Companion backend setup and API reference: [warehouse-api README](../warehouse-api/README.md)
+
+No hosted repository links or service URLs have been configured yet.
 
 ## Requirements
 
-- Node.js 20 or later
+- Node.js `^20.19.0` or `>=22.12.0` (Vite 8 requirement)
 - npm
-- The Django API running locally or through an evaluation-provided URL
+- Python 3.11 verified for the backend
 
-## Installation
+## Install
+
+From this directory:
 
 ```powershell
 npm install
 ```
 
-Copy `.env.example` to `.env` and set `VITE_API_BASE_URL`.
+## Environment variables
 
-```text
-VITE_API_BASE_URL=http://127.0.0.1:8000
-HOST=127.0.0.1
-PORT=5173
-```
+Copy `.env.example` to `.env` for local use. It contains placeholders, not
+credentials.
 
-The application also accepts `REACT_APP_API_BASE_URL` for compatibility.
+| Variable | Used by | Purpose |
+|---|---|---|
+| `VITE_API_BASE_URL` | Vite UI | Preferred API origin exposed to frontend code |
+| `API_BASE_URL` | Vite config / Playwright tests | API origin; Vite maps it as a frontend define and tests use it for direct API checks |
+| `REACT_APP_API_BASE_URL` | Vite UI | Compatibility input if the Vite-specific value is absent |
+| `HOST` | Vite dev server | Bind hostname; defaults to `127.0.0.1` |
+| `PORT` | Vite dev server | Bind port; defaults to `5173` |
+| `UI_BASE_URL` | Playwright | UI base URL; preferred test target |
+| `BASE_URL` | Playwright | Fallback UI base URL if `UI_BASE_URL` is unset |
+| `PLAYWRIGHT_JSON_OUTPUT_FILE` | Playwright | Full JSON test report path; default `test-results/results.json` |
+| `EVAL_ADMIN_USERNAME/PASSWORD` | Playwright/backend seed | Evaluator-supplied admin account |
+| `EVAL_AUDITOR_USERNAME/PASSWORD` | Playwright/backend seed | Evaluator-supplied auditor account |
+| `EVAL_TECHNICIAN_USERNAME/PASSWORD` | Playwright/backend seed | Evaluator-supplied technician account |
 
-## Run
+The frontend does not contain hardcoded demo passwords. Use disposable
+environment values for local runs; do not put hosted passwords in a public
+repository or report.
+
+The API configuration also accepts `SQLITE_PATH` and `DATABASE_URL`; see the
+[backend README](../warehouse-api/README.md).
+
+## Start the applications independently
+
+### Start backend
+
+In a separate terminal, from `warehouse-api`:
 
 ```powershell
-npm start
-```
-
-The default URL is `http://127.0.0.1:5173`. `HOST` and `PORT` are used by the
-Vite development server.
-
-Start the API first and seed it:
-
-```powershell
-cd ../warehouse-api
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 python manage.py migrate --noinput
 python manage.py seed_demo
 python manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
-## Architecture
+The evaluator runs database migrations and `seed_demo` before starting the API.
+The public readiness path is `/health/`.
 
-- React Router provides protected role-aware routes.
-- Axios attaches JWT access tokens and refreshes expired access tokens.
-- `AuthContext` stores the current user and tokens.
-- Warehouse polling refreshes the map every four seconds while the page is active.
-- Recharts renders occupancy history from the API.
-- Playwright exercises Chromium workflows against the running API and UI.
+### Start frontend
 
-No warehouse, dashboard or shuttle values are hardcoded by the frontend.
+In another terminal, from `warehouse-ui`:
+
+```powershell
+$env:VITE_API_BASE_URL="http://127.0.0.1:8000"
+$env:HOST="127.0.0.1"
+$env:PORT="5173"
+npm start
+```
+
+Open `http://127.0.0.1:5173`. The UI and API can be started separately; the
+Playwright config does not start competing servers.
+
+## API integration
+
+Axios sends JSON requests to the configured API origin and attaches the access
+JWT as `Authorization: Bearer ...`. Login uses `/api/auth/login/`; warehouse
+pages call the corresponding map, pallet, dashboard, history and shuttle API
+routes. User administration uses `/api/users/`. See the backend README for
+request and response schemas.
+
+The map is loaded on entry and refreshed every four seconds while its page is
+visible. Successful load/unload operations trigger an immediate refresh.
+
+## Application pages and role behavior
+
+| Page/feature | Admin | Auditor | Technician |
+|---|---|---|---|
+| Warehouse map and pallet detail | Yes | Yes | Yes |
+| Load/unload controls | Yes | Hidden | Yes |
+| Dashboard/history navigation | Yes | Yes | Hidden |
+| Shuttle status | Yes | Yes | Yes |
+| User administration | Yes | Hidden | Hidden |
+
+The API independently enforces write and user-administration permissions. The
+dashboard API itself permits any authenticated role, but only Admin and
+Auditor see the UI dashboard navigation.
+
+## Project structure
+
+```text
+src/
+  components/       App layout and protected-route component
+  context/          Authentication context and hook
+  pages/            Login, warehouse, dashboard, shuttle, users
+  services/         Axios API client
+  utils/            API error formatting
+  App.tsx           React Router route tree
+  types.ts          UI API/domain types
+  App.css           Application layout and responsive styles
+tests/
+  warehouse.spec.ts Real UI/API Chromium end-to-end workflows
+playwright.config.ts Playwright project, base URL and reporters
+```
 
 ## Playwright
 
-Supply demo credentials through environment variables:
+Install Chromium once:
 
 ```powershell
-$env:EVAL_TECHNICIAN_USERNAME="..."
-$env:EVAL_TECHNICIAN_PASSWORD="..."
-$env:EVAL_AUDITOR_USERNAME="..."
-$env:EVAL_AUDITOR_PASSWORD="..."
+npx playwright install chromium
+```
+
+Start the backend and frontend separately, then provide the demo environment
+variables and run:
+
+```powershell
+$env:EVAL_ADMIN_USERNAME="demo_admin"
+$env:EVAL_ADMIN_PASSWORD="<disposable-password>"
+$env:EVAL_AUDITOR_USERNAME="demo_auditor"
+$env:EVAL_AUDITOR_PASSWORD="<disposable-password>"
+$env:EVAL_TECHNICIAN_USERNAME="demo_technician"
+$env:EVAL_TECHNICIAN_PASSWORD="<disposable-password>"
 $env:API_BASE_URL="http://127.0.0.1:8000"
 $env:UI_BASE_URL="http://127.0.0.1:5173"
+$env:PLAYWRIGHT_JSON_OUTPUT_FILE="test-results/results.json"
 npm test
 ```
 
-The suite does not start its own UI server. Start UI and API services separately.
+`npm test` runs Chromium and emits both a terminal list and a full JSON report.
+The suite uses actual UI/API calls and environment-supplied credentials. It
+covers login/logout, invalid login, protected routes, role-specific controls,
+loading/unloading, direct auditor denial, dashboard/shuttle, mobile overflow
+and cross-session updates.
 
-`PLAYWRIGHT_JSON_OUTPUT_FILE` can specify the full JSON reporter output path.
+Latest recorded local run: 12 tests passed. See the report at
+`test-results/results.json`; rerun tests to verify the current checkout.
 
-## Build
+## Build and lint
 
 ```powershell
 npm run build
+npm run lint
 ```
 
-## Backend documentation
+The production build currently succeeds with a non-failing large bundle
+warning related to the current dependency bundle.
 
-Backend setup and API documentation are maintained in the separate
-`warehouse-api` repository:
+## Limits and assessment status
 
-- `warehouse-api/README.md`
-- `warehouse-api/warehouse/README.md`
+Hosted UI/API URLs, public repository URLs, persistent hosted infrastructure
+and PostgreSQL operation have not been configured or verified. The UI is
+currently served by Vite; this repository does not define a separate
+production hosting deployment. See [DESIGN.md](./DESIGN.md) for additional
+assumptions and limitations.

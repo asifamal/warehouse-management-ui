@@ -1,55 +1,197 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 
-function requiredEnvironment(name: string): string {
+function credential(name: string): string {
   const value = process.env[name]?.trim()
   if (!value) throw new Error(`${name} must be supplied by the evaluation environment`)
   return value
 }
 
-test('technician can log in and see the 5x5 warehouse map', async ({ page }) => {
-  const username = requiredEnvironment('EVAL_TECHNICIAN_USERNAME')
-  const password = requiredEnvironment('EVAL_TECHNICIAN_PASSWORD')
+const apiBase = process.env.API_BASE_URL || process.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
+async function loginPage(page: Page, role: 'admin' | 'auditor' | 'technician') {
+  const username = credential(`EVAL_${role.toUpperCase()}_USERNAME`)
+  const password = credential(`EVAL_${role.toUpperCase()}_PASSWORD`)
   await page.goto('/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+  return { username, password }
+}
 
+async function apiLogin(request: APIRequestContext, role: 'admin' | 'auditor' | 'technician') {
+  const response = await request.post(`${apiBase}/api/auth/login/`, {
+    data: {
+      username: credential(`EVAL_${role.toUpperCase()}_USERNAME`),
+      password: credential(`EVAL_${role.toUpperCase()}_PASSWORD`),
+    },
+  })
+  expect(response.ok()).toBeTruthy()
+  const body = await response.json()
+  return body.access as string
+}
+
+async function ensureLocationFree(request: APIRequestContext, role: 'admin' | 'auditor' | 'technician', locationCode: string) {
+  const access = await apiLogin(request, role)
+  const mapResponse = await request.get(`${apiBase}/api/warehouse/map/`, {
+    headers: { Authorization: `Bearer ${access}` },
+  })
+  expect(mapResponse.ok()).toBeTruthy()
+  const map = await mapResponse.json()
+  const location = map.locations.find((item: { code: string }) => item.code === locationCode)
+  if (location?.pallet) {
+    const unloadResponse = await request.post(`${apiBase}/api/warehouse/pallets/unload/`, {
+      headers: { Authorization: `Bearer ${access}` },
+      data: { pallet_number: location.pallet.pallet_number },
+    })
+    expect(unloadResponse.ok()).toBeTruthy()
+  }
+}
+
+test('admin login and logout', async ({ page }) => {
+  await loginPage(page, 'admin')
   await expect(page).toHaveURL(/\/warehouse/)
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page).toHaveURL(/\/login/)
+})
+
+test('auditor login and logout', async ({ page }) => {
+  await loginPage(page, 'auditor')
+  await expect(page).toHaveURL(/\/warehouse/)
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page).toHaveURL(/\/login/)
+})
+
+test('technician login and warehouse map', async ({ page }) => {
+  await loginPage(page, 'technician')
   await expect(page.getByRole('heading', { name: 'Warehouse Map' })).toBeVisible()
   await expect(page.locator('.location')).toHaveCount(25)
   await expect(page.locator('.location.transfer_point')).toContainText('A1')
 })
 
-test('auditor cannot see pallet operations or user administration', async ({ page }) => {
-  const username = requiredEnvironment('EVAL_AUDITOR_USERNAME')
-  const password = requiredEnvironment('EVAL_AUDITOR_PASSWORD')
-
+test('invalid login is rejected', async ({ page }) => {
   await page.goto('/login')
-  await page.getByLabel('Username').fill(username)
-  await page.getByLabel('Password').fill(password)
+  await page.getByLabel('Username').fill('not-a-real-user')
+  await page.getByLabel('Password').fill('WrongPassword123!')
   await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('alert')).toContainText('Invalid credentials')
+  await expect(page).toHaveURL(/\/login/)
+})
 
-  await expect(page).toHaveURL(/\/warehouse/)
+test('protected routes and logout session behavior', async ({ page }) => {
+  await page.goto('/dashboard')
+  await expect(page).toHaveURL(/\/login/)
+  await loginPage(page, 'admin')
+  await page.goto('/users')
+  await expect(page.getByRole('heading', { name: 'User Management' })).toBeVisible()
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await page.goto('/warehouse')
+  await expect(page).toHaveURL(/\/login/)
+})
+
+test('auditor sees pallet details but no operational or user controls', async ({ page }) => {
+  await loginPage(page, 'auditor')
   await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0)
+  await page.locator('.location.occupied').first().click()
+  await expect(page.getByText('Pallet number', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Unload pallet' })).toHaveCount(0)
   await page.locator('.location.free').first().click()
   await expect(page.getByRole('button', { name: 'Load pallet' })).toHaveCount(0)
 })
 
-test('auditor dashboard and shuttle status display API data', async ({ page }) => {
-  const username = requiredEnvironment('EVAL_AUDITOR_USERNAME')
-  const password = requiredEnvironment('EVAL_AUDITOR_PASSWORD')
+test('technician can load and unload a pallet', async ({ page, request }) => {
+  await ensureLocationFree(request, 'admin', 'E2')
+  await loginPage(page, 'technician')
+  await page.locator('.location').filter({ hasText: 'E2' }).click()
+  await page.getByRole('button', { name: 'Load pallet' }).click()
+  await page.getByLabel('Pallet number').fill(`PAL-E2-${Date.now()}`)
+  await page.getByLabel('Barcode').fill(`BC-E2-${Date.now()}`)
+  await page.getByLabel('Product name').fill('Playwright Test Parts')
+  await page.getByLabel('Quantity').fill('7')
+  await page.getByRole('button', { name: 'Load pallet' }).last().click()
+  await expect(page.locator('.location.occupied').filter({ hasText: 'E2' })).toBeVisible()
 
-  await page.goto('/login')
-  await page.getByLabel('Username').fill(username)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.locator('.location.occupied').filter({ hasText: 'E2' }).click()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Unload pallet' }).click()
+  await expect(page.locator('.location.free').filter({ hasText: 'E2' })).toBeVisible()
+})
 
+test('auditor cannot bypass backend load restriction', async ({ request }) => {
+  const access = await apiLogin(request, 'auditor')
+  const response = await request.post(`${apiBase}/api/warehouse/pallets/load/`, {
+    headers: { Authorization: `Bearer ${access}` },
+    data: {
+      pallet_number: `PAL-AUDIT-${Date.now()}`,
+      barcode: `BC-AUDIT-${Date.now()}`,
+      product_name: 'Forbidden Test',
+      quantity: 1,
+      destination_location: 'E3',
+    },
+  })
+  expect(response.status()).toBe(403)
+})
+
+test('admin, auditor and technician have expected user management access', async ({ browser }) => {
+  for (const role of ['admin', 'auditor', 'technician'] as const) {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await loginPage(page, role)
+    await page.goto('/users')
+    if (role === 'admin') {
+      await expect(page.getByRole('heading', { name: 'User Management' })).toBeVisible()
+    } else {
+      await expect(page).not.toHaveURL(/\/users/)
+    }
+    await context.close()
+  }
+})
+
+test('dashboard and shuttle show API-backed data', async ({ page }) => {
+  await loginPage(page, 'auditor')
   await page.getByRole('link', { name: 'Dashboard' }).click()
   await expect(page.getByRole('heading', { name: 'Warehouse Dashboard' })).toBeVisible()
+  await expect(page.getByText('Storage capacity')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Occupancy history' })).toBeVisible()
-
   await page.getByRole('link', { name: 'Shuttle Status' }).click()
   await expect(page.getByRole('heading', { name: 'Shuttle Status' })).toBeVisible()
   await expect(page.getByText('Battery', { exact: true })).toBeVisible()
+})
+
+test('cross-session load and unload update within five seconds', async ({ browser, request }) => {
+  await ensureLocationFree(request, 'admin', 'D5')
+
+  const contextOne = await browser.newContext()
+  const contextTwo = await browser.newContext()
+  const pageOne = await contextOne.newPage()
+  const pageTwo = await contextTwo.newPage()
+  await loginPage(pageOne, 'technician')
+  await loginPage(pageTwo, 'technician')
+
+  await pageOne.locator('.location').filter({ hasText: 'D5' }).click()
+  await pageOne.getByRole('button', { name: 'Load pallet' }).click()
+  const palletNumber = `PAL-CROSS-${Date.now()}`
+  await pageOne.getByLabel('Pallet number').fill(palletNumber)
+  await pageOne.getByLabel('Barcode').fill(`BC-CROSS-${Date.now()}`)
+  await pageOne.getByLabel('Product name').fill('Cross Session Test')
+  await pageOne.getByLabel('Quantity').fill('4')
+  await pageOne.getByRole('button', { name: 'Load pallet' }).last().click()
+
+  await expect(pageTwo.locator('.location.occupied').filter({ hasText: 'D5' })).toBeVisible({ timeout: 5000 })
+
+  await pageOne.locator('.location.occupied').filter({ hasText: 'D5' }).click()
+  pageOne.once('dialog', (dialog) => dialog.accept())
+  await pageOne.getByRole('button', { name: 'Unload pallet' }).click()
+  await expect(pageTwo.locator('.location.free').filter({ hasText: 'D5' })).toBeVisible({ timeout: 5000 })
+
+  await contextOne.close()
+  await contextTwo.close()
+})
+
+test('mobile warehouse layout has no horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginPage(page, 'technician')
+  await expect(page.locator('.location')).toHaveCount(25)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+  expect(overflow).toBeFalsy()
 })

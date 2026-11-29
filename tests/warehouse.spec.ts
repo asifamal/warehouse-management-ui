@@ -195,3 +195,41 @@ test('mobile warehouse layout has no horizontal overflow', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(overflow).toBeFalsy()
 })
+
+test('admin creates a user who can then log in with the submitted password', async ({ page }) => {
+  const username = `created-${Date.now()}`
+  const password = `NewAccount-${crypto.randomUUID()}-Good!`
+
+  await loginPage(page, 'admin')
+  await page.goto('/users')
+  await page.getByRole('button', { name: 'Create user' }).click()
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Email').fill(`${username}@example.com`)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('dialog').getByLabel('Role').selectOption('technician')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await expect(page.getByRole('status')).toContainText('User created.')
+  await expect(page.getByRole('cell', { name: username, exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page).toHaveURL(/\/login/)
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Warehouse Map' })).toBeVisible()
+})
+
+test('user creation displays password validation errors from the API', async ({ page }) => {
+  const username = `weak-password-${Date.now()}`
+
+  await loginPage(page, 'admin')
+  await page.goto('/users')
+  await page.getByRole('button', { name: 'Create user' }).click()
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Email').fill(`${username}@example.com`)
+  await page.getByLabel('Password').fill('12345')
+  await page.getByRole('dialog').getByLabel('Role').selectOption('technician')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('password')
+  await expect(page.getByRole('dialog')).toBeVisible()
+})

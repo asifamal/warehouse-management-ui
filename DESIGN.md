@@ -187,17 +187,12 @@ valid for 60 minutes and refresh tokens for 7 days. The browser sends the
 access token using `Authorization: Bearer <token>`. Logout requires
 authentication and blacklists the submitted refresh token.
 
-The refresh view returns a new access token and returns the same submitted
-refresh token; despite the rotation settings/comment, this custom view does not
-rotate or blacklist refresh tokens during refresh. Expired or invalid access
-tokens are handled by the Axios interceptor, which calls the refresh endpoint;
-if that request fails, local browser tokens are removed and the user is sent to
-login.
-
-The UI also clears its local login after five minutes without a foreground API
-request. Automatic warehouse-map polling is excluded from this timer, and
-activity is shared across tabs. This client-side idle limit does not change the
-API's access- or refresh-token lifetimes.
+The refresh view delegates validation and rotation to SimpleJWT. It rejects
+expired, replayed and inactive-user refresh tokens, issues a new refresh token,
+and blacklists the old one according to the configured settings. Expired or
+invalid access tokens are handled by the Axios interceptor, which calls the
+refresh endpoint; if that request fails, local browser tokens are removed and
+the user is sent to login.
 
 The UI also clears its local login after five minutes without a foreground API
 request. Automatic warehouse-map polling is excluded from this timer, and
@@ -209,14 +204,15 @@ API's access- or refresh-token lifetimes.
 | Warehouse map and pallet details | Read | Read | Read |
 | Shuttle | Read | Read | Read |
 | Dashboard/history in UI | Read | Read | Not linked in UI |
-| Dashboard/history API | Authenticated read | Authenticated read | Authenticated read |
+| Dashboard/history API | Read | Read | Denied |
 | Load/unload | Yes | No | Yes |
 | User management | Yes | No | No |
 
 The backend load/unload views enforce Admin/Technician roles; user endpoints
-enforce Admin. All warehouse read endpoints require authentication. The
-dashboard API currently uses `IsAuthenticated` for all roles; the UI presents
-the dashboard link to Admin and Auditor only.
+enforce Admin. Admins cannot demote or deactivate themselves through the
+user-management API. Map and shuttle reads require authentication for all
+roles. Dashboard and history reads require Admin or Auditor in both the API and
+the UI.
 
 ## 12. API endpoint reference
 
@@ -276,7 +272,9 @@ Admin and Technician only:
 
 Successful response: HTTP 201 with `detail`, a `pallet` object and `location`.
 The code also accepts `destination` or `location_code` in place of
-`destination_location`.
+`destination_location`. Pallet number, barcode, product name and destination
+must be non-empty strings. Quantity must be a positive integer or a trimmed,
+digit-only integer string; booleans and fractional values are rejected.
 
 `POST /api/warehouse/pallets/unload/`
 
@@ -402,13 +400,14 @@ reads and pallet operations, including rollback when snapshot update fails.
 Frontend Playwright tests use real Chromium, the real UI and the Django API.
 The suite reads demo credentials from `EVAL_*` environment variables and does
 not configure `webServer`; UI and API must be started independently. Tests cover
-role-specific login/access, map display, pallet load/unload, the direct API
-denial for an auditor, dashboard/shuttle data, mobile overflow and
-cross-session synchronization.
+role-specific login/access, dashboard authorization, API error display,
+map display, pallet load/unload, auditor API denials, dashboard/shuttle data,
+mobile overflow and cross-session synchronization.
 
-Most recently recorded local results: 78 Django tests passed and 12 Chromium
-Playwright tests passed. These are local results, not a claim of hosted
-verification. Re-run the README commands to reproduce them.
+Most recently verified local results: 92 Django tests passed and 19 Chromium
+Playwright tests passed, with no Playwright failures or skips. These are local
+results, not a claim of hosted verification. Re-run the README commands to
+reproduce them.
 
 ## 17. Deployment and evaluator setup
 
@@ -429,10 +428,7 @@ the `EVAL_*` variables.
   is no animation or hardware interface.
 - A1 is never counted against the 24 storage locations.
 - A pallet's identifiers remain unique after unloading.
-- The UI's dashboard navigation matches the requested Auditor/Admin dashboard,
-  while the API allows any authenticated role to read its dashboard endpoints.
+- Dashboard and history are restricted to Admin and Auditor in both UI and API.
 - Seeded historical counts are synthetic samples, not an audit/event history.
-- Refresh-token rotation is not implemented by the custom refresh endpoint,
-  even though the settings specify rotation.
 - Hosting, production security hardening and PostgreSQL verification are
   deferred.

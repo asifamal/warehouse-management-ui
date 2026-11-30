@@ -157,6 +157,84 @@ test('auditor cannot bypass backend load restriction', async ({ request }) => {
     },
   })
   expect(response.status()).toBe(403)
+
+  const mapResponse = await request.get(`${apiBase}/api/warehouse/map/`, {
+    headers: { Authorization: `Bearer ${access}` },
+  })
+  expect(mapResponse.ok()).toBeTruthy()
+  const map = await mapResponse.json()
+  const occupied = map.locations.find(
+    (location: { pallet?: { pallet_number: string } | null }) => location.pallet,
+  )
+  expect(occupied?.pallet).toBeTruthy()
+  const unloadResponse = await request.post(`${apiBase}/api/warehouse/pallets/unload/`, {
+    headers: { Authorization: `Bearer ${access}` },
+    data: { pallet_number: occupied.pallet.pallet_number },
+  })
+  expect(unloadResponse.status()).toBe(403)
+})
+
+test('dashboard API is restricted to Admin and Auditor roles', async ({ request }) => {
+  const endpoints = [
+    '/api/warehouse/dashboard/',
+    '/api/warehouse/dashboard/history/',
+  ]
+
+  for (const role of ['admin', 'auditor', 'technician'] as const) {
+    const access = await apiLogin(request, role)
+    for (const endpoint of endpoints) {
+      const response = await request.get(`${apiBase}${endpoint}`, {
+        headers: { Authorization: `Bearer ${access}` },
+      })
+      expect(response.status()).toBe(role === 'technician' ? 403 : 200)
+    }
+  }
+
+  for (const endpoint of endpoints) {
+    const response = await request.get(`${apiBase}${endpoint}`)
+    expect(response.status()).toBe(401)
+  }
+})
+
+test('warehouse displays a backend authorization failure during a technician session', async ({ page, request }) => {
+  const freeLocation = 'C2'
+  await ensureLocationFree(request, 'admin', freeLocation)
+  const { username } = await loginPage(page, 'technician')
+  const adminAccess = await apiLogin(request, 'admin')
+  const usersResponse = await request.get(`${apiBase}/api/users/`, {
+    headers: { Authorization: `Bearer ${adminAccess}` },
+  })
+  expect(usersResponse.ok()).toBeTruthy()
+  const users = await usersResponse.json() as Array<{ id: number; username: string }>
+  const technician = users.find((user) => user.username === username)
+  expect(technician).toBeTruthy()
+  if (!technician) throw new Error('Configured technician account was not found')
+
+  const updateRole = (role: 'auditor' | 'technician') => request.patch(
+    `${apiBase}/api/users/${technician.id}/`,
+    {
+      headers: { Authorization: `Bearer ${adminAccess}` },
+      data: { role },
+    },
+  )
+
+  const changedRole = await updateRole('auditor')
+  expect(changedRole.ok()).toBeTruthy()
+
+  try {
+    await page.locator('.location.free').filter({ hasText: freeLocation }).click()
+    await page.getByRole('button', { name: 'Load pallet' }).click()
+    await page.getByLabel('Pallet number').fill(`PAL-DENIED-${Date.now()}`)
+    await page.getByLabel('Barcode').fill(`BC-DENIED-${Date.now()}`)
+    await page.getByLabel('Product name').fill('Authorization Test')
+    await page.getByLabel('Quantity').fill('1')
+    await page.getByRole('dialog').getByRole('button', { name: 'Load pallet' }).click()
+    await expect(page.getByRole('dialog').getByRole('alert'))
+      .toContainText('Access restricted to technicians and administrators.')
+  } finally {
+    const restoredRole = await updateRole('technician')
+    expect(restoredRole.ok()).toBeTruthy()
+  }
 })
 
 test('admin, auditor and technician have expected user management access', async ({ browser }) => {

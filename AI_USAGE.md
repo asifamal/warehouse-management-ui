@@ -38,9 +38,12 @@ Concrete validation included:
 - Inspecting endpoint implementations and database constraints while writing
   the design documentation.
 
-The most recent recorded local verification was 78 passing Django tests, 12
-passing Chromium Playwright tests, a passing Django system check, no missing
-migrations, and passing frontend build and lint commands. These results are
+The most recent verified local run included 92 passing Django tests, 19 passing
+Chromium Playwright tests with no failures or skips, a passing Django system
+check, no missing migrations, and passing frontend build and lint commands.
+The added tests cover inactive-user refresh rejection, refresh rotation,
+dashboard role enforcement, strict load input validation, user self-lockout
+protection, and display of API authorization failures. These results are
 specific to the local environment and should be reproduced before submission.
 
 ## Developer responsibility
@@ -56,8 +59,6 @@ maintain the system.
 
 - PostgreSQL and hosted deployment have not been verified.
 - No hosted URLs, provider behavior or 14-day availability claim is included.
-- The current JWT refresh endpoint returns the same refresh token rather than
-  implementing rotation; this is documented as a limitation.
 - Historical occupancy samples are synthetic and are not reconstructed from
   historical operations.
 - AI-assisted review is not a substitute for independent security or

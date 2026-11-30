@@ -5,9 +5,11 @@ separate Django REST Framework API as the persistent source of truth.
 
 - Design and architecture: [DESIGN.md](./DESIGN.md)
 - AI assistance disclosure: [AI_USAGE.md](./AI_USAGE.md)
-- Companion backend setup and API reference: [warehouse-api README](../warehouse-api/README.md)
+- Companion backend setup and API reference:
+  [warehouse-api README](https://github.com/asifamal/warehouse-management-api/blob/main/README.md)
 
-No hosted repository links or service URLs have been configured yet.
+The backend and frontend have public GitHub repositories. Hosted service URLs
+have not been configured or verified.
 
 ## Requirements
 
@@ -47,7 +49,7 @@ environment values for local runs; do not put hosted passwords in a public
 repository or report.
 
 The API configuration also accepts `SQLITE_PATH` and `DATABASE_URL`; see the
-[backend README](../warehouse-api/README.md).
+[backend README](https://github.com/asifamal/warehouse-management-api/blob/main/README.md).
 
 ## Start the applications independently
 
@@ -104,9 +106,9 @@ request. Automatic warehouse-map polling does not reset this inactivity timer.
 | Shuttle status | Yes | Yes | Yes |
 | User administration | Yes | Hidden | Hidden |
 
-The API independently enforces write and user-administration permissions. The
-dashboard API itself permits any authenticated role, but only Admin and
-Auditor see the UI dashboard navigation.
+The API independently enforces write and user-administration permissions.
+Dashboard and history endpoints enforce Admin/Auditor access in the backend;
+the UI also hides those routes from Technicians.
 
 ## Project structure
 
@@ -152,11 +154,14 @@ npm test
 `npm test` runs Chromium and emits both a terminal list and a full JSON report.
 The suite uses actual UI/API calls and environment-supplied credentials. It
 covers login/logout, invalid login, protected routes, role-specific controls,
-loading/unloading, direct auditor denial, dashboard/shuttle, mobile overflow
-and cross-session updates.
+dashboard API permissions, visible API authorization errors, pallet
+loading/unloading, dashboard/shuttle, mobile overflow and cross-session
+updates.
 
-Latest recorded local run: 12 tests passed. See the report at
-`test-results/results.json`; rerun tests to verify the current checkout.
+Latest verified local run after the API permission fixes: 19 Chromium tests
+passed, with no failures or skips. A full JSON report is generated at the path
+set by `PLAYWRIGHT_JSON_OUTPUT_FILE`; rerun tests to verify the current
+checkout.
 
 ## Build and lint
 
